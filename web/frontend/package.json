@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.app.json && vite build",
     "assets": "node scripts/prepare-assets.mjs",
+    "merge:indopak": "node scripts/merge-indopak.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test"

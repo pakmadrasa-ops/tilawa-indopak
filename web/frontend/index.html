@@ -9,11 +9,19 @@
     <main>
       <h1>Tilawa SDK demo</h1>
       <p>Press Start and recite from anywhere in the Quran. Audio stays on this device.</p>
+      <label for="script">Quran script</label>
+      <select id="script">
+        <option value="indopak">Indo-Pak</option>
+        <option value="uthmani">Uthmani</option>
+      </select>
       <button id="toggle" type="button">Start</button>
       <p id="status" role="status">The first start downloads 41.7 MB.</p>
-      <p id="ref"></p>
-      <p id="ayah" lang="ar" dir="rtl"></p>
-      <ul id="mistakes" aria-label="Confirmed mistakes"></ul>
+      <section id="passage" aria-label="Recitation context" aria-live="polite">
+        <article id="previous" class="verse verse-context" aria-label="Previous ayah"></article>
+        <article id="current" class="verse verse-current" aria-label="Current ayah"></article>
+        <article id="next" class="verse verse-context" aria-label="Next ayah"></article>
+      </section>
+      <ul id="mistakes" aria-label="Confirmed mistakes" aria-live="polite"></ul>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -11,9 +11,91 @@ button {
   font: inherit;
   padding: 0.6rem 1.5rem;
 }
-#ayah {
+select {
+  font: inherit;
+  margin: 0 1rem 0 0.4rem;
+  padding: 0.4rem;
+}
+#passage {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1.5rem 0;
+}
+.verse {
+  margin: 0;
+  padding: 0.6rem 0;
+}
+.verse-context {
+  opacity: 0.7;
+}
+.verse-reference {
+  margin: 0 0 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.verse-text {
+  margin: 0;
+  direction: rtl;
   font: 2rem/2 "DigitalKhatt V2", serif;
 }
-.now {
+.verse-context .verse-text {
+  font-size: 1.5rem;
+  line-height: 2.2;
+}
+.verse-text.font-indopak {
+  font-family: "AlQalamV1", sans-serif;
+  font-size: 2.25rem;
+  line-height: 2.5;
+}
+.verse-context .verse-text.font-indopak {
+  font-size: 1.7rem;
+}
+.ayah-word.now {
   color: light-dark(#0a6b45, #6fd3a5);
+}
+.ayah-word.mistake {
+  color: light-dark(#a52218, #ff958c);
+  background: light-dark(#ffe6e2, #46221f);
+  border-radius: 0.15em;
+  text-decoration: underline wavy;
+  text-decoration-thickness: 1px;
+}
+#mistakes {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+.mistake-card {
+  padding: 0.8rem;
+  border-inline-start: 3px solid light-dark(#a52218, #ff958c);
+  background: light-dark(#fff7f5, #241b1a);
+}
+.mistake-card p {
+  margin: 0;
+}
+.mistake-title {
+  font-weight: 700;
+}
+.mistake-word {
+  display: inline-block;
+  margin-block: 0.35rem !important;
+  padding: 0.1rem 0.5rem;
+  border-radius: 0.15em;
+  background: light-dark(#ffe6e2, #46221f);
+  font: 1.6rem/1.8 "DigitalKhatt V2", serif;
+}
+.mistake-word.font-indopak {
+  font-family: "AlQalamV1", sans-serif;
+  line-height: 2.2;
+}
+.mistake-message {
+  font-size: 0.95rem;
+}
+
+@font-face {
+  font-family: "AlQalamV1";
+  src: url("/assets/AlQalamQuranMajeedWeb_v1.otf") format("opentype");
+  font-display: swap;
 }

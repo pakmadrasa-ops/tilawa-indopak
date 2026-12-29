@@ -1,6 +1,15 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { displayIndex, indexQuran, splitDisplayWords, surahList, type QuranVerse } from "../src/lib/quran-words";
+import {
+  alignIndopakWords,
+  ayahWindow,
+  displayIndex,
+  indexQuran,
+  splitDisplayWords,
+  surahList,
+  type QuranVerse,
+} from "../src/lib/quran-words";
+import { mistakeCopy } from "../src/lib/mistake-copy";
 
 const verses = JSON.parse(readFileSync(new URL("../public/quran.json", import.meta.url), "utf8")) as QuranVerse[];
 const quran = indexQuran(verses);
@@ -23,6 +32,27 @@ it("drops the rub el hizb sign", () => {
   expect(quran.get("2:26")!.words[0]).toBe(raw[1]);
 });
 
+it("indexes Indo-Pak display words without changing Uthmani words", () => {
+  const indopak = quran.get("1:2")!;
+  expect(alignIndopakWords(indopak.words, indopak.textIndopak).map((word) => word.trim())).toEqual([
+    "اَلْحَمْدُ",
+    "لِلّٰهِ",
+    "رَبِّ",
+    "الْعٰلَمِیْنَۙ",
+  ]);
+  expect(quran.get("2:1")!.textIndopak).toContain("الٓمّٓۚ");
+  expect(indopak.words).toEqual(["ٱلْحَمْدُ", "لِلَّهِ", "رَبِّ", "ٱلْعَٰلَمِينَ"]);
+});
+
+it("keeps every Indo-Pak verse aligned to the Uthmani word slots", () => {
+  for (const ayah of quran.values()) {
+    const words = alignIndopakWords(ayah.words, ayah.textIndopak);
+    expect(words).toHaveLength(ayah.words.length);
+    expect(words.every((word) => /\S/u.test(word))).toBe(true);
+    expect(words.join("")).toBe(ayah.textIndopak);
+  }
+});
+
 it("maps reference words onto display words", () => {
   expect(displayIndex(112, 1, 1)).toBe(0);
   // 2:181 word 3+4 (بَعْدَ مَا) are one display word.
@@ -37,4 +67,25 @@ it("lists 114 surahs with their ayah counts", () => {
   expect(list).toHaveLength(114);
   expect(list[0]).toMatchObject({ surah: 1, ayahs: 7 });
   expect(list[1].ayahs).toBe(286);
+});
+
+it("returns the neighboring ayahs across surah boundaries", () => {
+  const ordered = [...quran.values()];
+  const index = (surah: number, ayah: number) => ordered.findIndex((v) => v.surah === surah && v.ayah === ayah);
+  expect(ayahWindow(ordered, index(2, 1))).toMatchObject({
+    previous: { surah: 1, ayah: 7 },
+    current: { surah: 2, ayah: 1 },
+    next: { surah: 2, ayah: 2 },
+  });
+  expect(ayahWindow(ordered, index(1, 1)).previous).toBeNull();
+  expect(ayahWindow(ordered, index(114, 6)).next).toBeNull();
+});
+
+it("explains a short madd using the requested wording", () => {
+  expect(
+    mistakeCopy({
+      errorClass: "madd_natural",
+      madd: { held: 1, expected: { min: 2, max: 2 }, direction: "short", rule: "tabii" },
+    }),
+  ).toEqual({ label: "Madd", message: "This stretch (madd) sounded shorter than required." });
 });
