@@ -2,12 +2,15 @@ import "../fonts/quran-font.css";
 import "./style.css";
 import type { CheckerEvent, EngineEvent, WordRef } from "@tilawa/core";
 import { createTilawa, prepareMicrophone, type Microphone, type Tilawa } from "@tilawa/core/web";
-import { alignIndopakWords, ayahKey, ayahWindow, displayIndex, indexQuran, type DisplayAyah, type QuranText } from "./lib/quran-words";
+import { addRecentMistake } from "./lib/recent-mistakes";
+import { alignIndopakWords, ayahKey, displayIndex, indexQuran, type DisplayAyah, type QuranText } from "./lib/quran-words";
 import { mistakeCopy } from "./lib/mistake-copy";
 
 const $ = (id: string) => document.getElementById(id)!;
 const toggle = $("toggle") as HTMLButtonElement;
 const scriptSelect = $("script") as HTMLSelectElement;
+const passage = $("quran-text");
+const surahTitle = $("surah-name");
 type QuranScript = "indopak" | "uthmani";
 const SCRIPT_STORAGE_KEY = "tilawa-quran-script";
 const savedScript = localStorage.getItem(SCRIPT_STORAGE_KEY);
@@ -15,28 +18,33 @@ let script: QuranScript = savedScript === "uthmani" ? "uthmani" : "indopak";
 scriptSelect.value = script;
 
 let engine: Promise<[Tilawa, QuranText]> | null = null;
+let quranLoad: Promise<QuranText> | null = null;
 let mic: Microphone | null = null;
 let currentQuran: QuranText | null = null;
 let currentWord: WordRef | null = null;
 let quranOrder: DisplayAyah[] = [];
-let quranIndices = new Map<string, number>();
-let renderedAyahKey: string | null = null;
+let renderedSurah: number | null = null;
 let renderedScript: QuranScript | null = null;
 const confirmedMistakes: CheckerEvent[] = [];
 
-function load() {
-  engine ??= Promise.all([
-    createTilawa({
-      assetBase: new URL("/v6/", location.href).href, // dist/v6, from scripts/prepare-assets.mjs
-      onProgress: (p) => status(`Loading ${p.stage}: ${Math.round(p.fraction * 100)}%`),
-    }),
-    fetch("/quran.json").then((r) => r.json()).then(indexQuran),
-  ]);
-  engine.catch(() => (engine = null));
-  return engine;
+function status(text: string) {
+  $("status").textContent = text;
 }
 
-const status = (text: string) => ($("status").textContent = text);
+function loadQuran(): Promise<QuranText> {
+  if (quranLoad) return quranLoad;
+  const pending = fetch("/quran.json")
+    .then((r) => {
+      if (!r.ok) throw new Error(`Quran text request failed (${r.status})`);
+      return r.json();
+    })
+    .then(indexQuran);
+  quranLoad = pending;
+  pending.catch(() => {
+    if (quranLoad === pending) quranLoad = null;
+  });
+  return pending;
+}
 
 function wordsFor(ayah: DisplayAyah): string[] {
   return script === "indopak"
@@ -52,29 +60,24 @@ function mistakeWordIndices(ayah: DisplayAyah): Set<number> {
   );
 }
 
-function renderVerse(container: HTMLElement, ayah: DisplayAyah | null, currentAt?: WordRef) {
-  container.replaceChildren();
-  if (!ayah) {
-    container.hidden = true;
-    return;
-  }
-  container.hidden = false;
+function formatAyahNumber(number: number): string {
+  const digits = "٠١٢٣٤٥٦٧٨٩";
+  return String(number).replace(/\d/g, (digit) => digits[Number(digit)] ?? digit);
+}
 
-  const ref = document.createElement("p");
-  ref.className = "verse-reference";
-  ref.textContent = `${ayah.surahNameEn} ${ayahKey(ayah.surah, ayah.ayah)}`;
-  const text = document.createElement("p");
-  text.className = "verse-text";
-  text.lang = "ar";
-  text.dir = "rtl";
-  text.classList.toggle("font-indopak", script === "indopak");
-  if (currentAt) {
-    text.id = "ayah";
-    text.dataset.ref = ayahKey(ayah.surah, ayah.ayah);
-    text.dataset.word = String(currentAt.word);
+function renderAyah(ayah: DisplayAyah, currentAt?: WordRef): HTMLSpanElement {
+  const key = ayahKey(ayah.surah, ayah.ayah);
+  const isCurrent = currentAt !== undefined && key === ayahKey(currentAt.surah, currentAt.ayah);
+  const verse = document.createElement("span");
+  verse.className = "ayah";
+  verse.dataset.ref = key;
+  if (isCurrent && currentAt) {
+    verse.id = "ayah";
+    verse.classList.add("current-ayah");
+    verse.dataset.word = String(currentAt.word);
   }
 
-  const now = currentAt ? displayIndex(currentAt.surah, currentAt.ayah, currentAt.word) : -1;
+  const now = isCurrent && currentAt ? displayIndex(currentAt.surah, currentAt.ayah, currentAt.word) : -1;
   const mistakes = mistakeWordIndices(ayah);
   const spans = wordsFor(ayah).map((word, index) => {
     const span = document.createElement("span");
@@ -85,31 +88,73 @@ function renderVerse(container: HTMLElement, ayah: DisplayAyah | null, currentAt
     if (mistakes.has(index)) span.classList.add("mistake");
     return span;
   });
-  text.replaceChildren(...(script === "indopak" ? spans : spans.flatMap((span) => [span, " "])));
-  container.replaceChildren(ref, text);
+  const words = script === "indopak" ? spans : spans.flatMap((span, index) => (index ? [" ", span] : [span]));
+  verse.append(...words);
+
+  const marker = document.createElement("span");
+  marker.className = "ayah-number";
+  marker.setAttribute("aria-label", `Ayah ${ayah.ayah}`);
+  marker.textContent = formatAyahNumber(ayah.ayah);
+  verse.append(marker);
+  return verse;
 }
 
-function renderPassage(at: WordRef) {
-  const index = quranIndices.get(ayahKey(at.surah, at.ayah));
-  if (index === undefined) throw new Error(`Missing Quran ayah ${ayahKey(at.surah, at.ayah)}`);
-  const window = ayahWindow(quranOrder, index);
-  renderVerse($("previous"), window.previous);
-  renderVerse($("current"), window.current, at);
-  renderVerse($("next"), window.next);
-  renderedAyahKey = ayahKey(at.surah, at.ayah);
+function renderSurah(surah: number, currentAt?: WordRef) {
+  const verses = quranOrder.filter((ayah) => ayah.surah === surah);
+  const first = verses[0];
+  if (!first) throw new Error(`Missing Quran surah ${surah}`);
+
+  surahTitle.textContent = first.surahName;
+  surahTitle.dataset.surah = String(surah);
+  const children: (Node | string)[] = [];
+  verses.forEach((ayah, index) => {
+    if (index) children.push(" ");
+    children.push(renderAyah(ayah, currentAt));
+  });
+  passage.replaceChildren(...children);
+  passage.classList.toggle("font-indopak", script === "indopak");
+  renderedSurah = surah;
   renderedScript = script;
 }
 
+function initializeQuran(quran: QuranText) {
+  if (currentQuran === quran) return;
+  currentQuran = quran;
+  quranOrder = [...quran.values()];
+  renderSurah(1);
+}
+
+function load() {
+  engine ??= Promise.all([
+    createTilawa({
+      assetBase: new URL("/v6/", location.href).href,
+      onProgress: (p) => status(`Loading ${p.stage}: ${Math.round(p.fraction * 100)}%`),
+    }),
+    loadQuran(),
+  ]).then(([tilawa, quran]): [Tilawa, QuranText] => {
+    initializeQuran(quran);
+    return [tilawa, quran];
+  });
+  engine.catch(() => (engine = null));
+  return engine;
+}
+
 function showWord(at: WordRef) {
+  if (at.surah !== renderedSurah || script !== renderedScript) renderSurah(at.surah);
   const key = ayahKey(at.surah, at.ayah);
-  if (key !== renderedAyahKey || script !== renderedScript) {
-    renderPassage(at);
-    return;
+  let currentAyah = passage.querySelector<HTMLElement>(".ayah.current-ayah");
+  if (currentAyah?.dataset.ref !== key) {
+    currentAyah?.classList.remove("current-ayah");
+    currentAyah?.removeAttribute("id");
+    currentAyah?.removeAttribute("data-word");
+    currentAyah = passage.querySelector<HTMLElement>(`.ayah[data-ref="${key}"]`);
   }
-  const now = displayIndex(at.surah, at.ayah, at.word);
-  $("ayah").dataset.word = String(at.word);
-  for (const word of $("current").querySelectorAll(".ayah-word"))
-    word.classList.toggle("now", Number((word as HTMLElement).dataset.wordIndex) === now);
+  if (!currentAyah) throw new Error(`Missing rendered Quran ayah ${key}`);
+  currentAyah.id = "ayah";
+  currentAyah.classList.add("current-ayah");
+  currentAyah.dataset.word = String(at.word);
+  passage.querySelector(".ayah-word.now")?.classList.remove("now");
+  currentAyah.querySelector(`[data-word-index="${displayIndex(at.surah, at.ayah, at.word)}"]`)?.classList.add("now");
 }
 
 function renderMistakes(quran: QuranText) {
@@ -140,10 +185,9 @@ function renderMistakes(quran: QuranText) {
 }
 
 function showMistake(quran: QuranText, event: CheckerEvent) {
-  if (confirmedMistakes.some((existing) => existing.id === event.id)) return;
-  confirmedMistakes.push(event);
+  if (!addRecentMistake(confirmedMistakes, event)) return;
   renderMistakes(quran);
-  if (currentWord) renderPassage(currentWord);
+  if (currentWord) renderSurah(currentWord.surah, currentWord);
 }
 
 scriptSelect.addEventListener("change", () => {
@@ -151,17 +195,19 @@ scriptSelect.addEventListener("change", () => {
   localStorage.setItem(SCRIPT_STORAGE_KEY, script);
   if (currentQuran) {
     renderMistakes(currentQuran);
-    if (currentWord) renderPassage(currentWord);
+    renderSurah(currentWord?.surah ?? renderedSurah ?? 1, currentWord ?? undefined);
   }
 });
 
+void loadQuran()
+  .then(initializeQuran)
+  .catch((e) => status(`Couldn't load Quran text: ${e instanceof Error ? e.message : e}`));
+
 async function start() {
-  const prepared = prepareMicrophone(); // before any await: iOS only starts audio created during the tap
+  const prepared = prepareMicrophone();
   try {
     const [tilawa, quran] = await load();
     currentQuran = quran;
-    quranOrder = [...quran.values()];
-    quranIndices = new Map(quranOrder.map((ayah, index) => [ayahKey(ayah.surah, ayah.ayah), index]));
     const session = tilawa.startFreeRecitation({ pronunciation: true });
     session.subscribe((e: EngineEvent) => {
       if (e.type === "position" && e.state === "locked" && e.observed[0]) {
@@ -172,6 +218,7 @@ async function start() {
     });
     confirmedMistakes.length = 0;
     renderMistakes(quran);
+    if (currentWord) renderSurah(currentWord.surah, currentWord);
     mic = await tilawa.listen(session, { prepared });
     status("Listening");
     toggle.textContent = "Stop";
@@ -182,7 +229,7 @@ async function start() {
 }
 
 async function stop() {
-  await mic?.stop(); // ends the session too
+  await mic?.stop();
   mic = null;
   status("Stopped");
   toggle.textContent = "Start";
