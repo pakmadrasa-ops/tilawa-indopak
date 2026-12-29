@@ -47,8 +47,7 @@ select {
 }
 #quran-text {
   max-block-size: 5lh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   margin: 0;
   direction: rtl;
   text-align: justify;

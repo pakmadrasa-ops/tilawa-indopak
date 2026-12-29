@@ -29,6 +29,15 @@ export interface AyahWindow {
   next: DisplayAyah | null;
 }
 
+export interface AyahRenderRange {
+  start: number;
+  end: number;
+}
+
+const RENDER_WINDOW_SIZE = 7;
+const RENDER_WINDOW_BEFORE = 2;
+const RENDER_WINDOW_PREFETCH = 2;
+
 export function ayahWindow(ordered: DisplayAyah[], center: number): AyahWindow {
   const current = ordered[center];
   if (!current) throw new RangeError(`No ayah at Quran position ${center}`);
@@ -37,6 +46,22 @@ export function ayahWindow(ordered: DisplayAyah[], center: number): AyahWindow {
     current,
     next: ordered[center + 1] ?? null,
   };
+}
+
+export function ayahRenderRange(total: number, currentIndex: number): AyahRenderRange {
+  if (!Number.isInteger(total) || total < 1 || !Number.isInteger(currentIndex) || currentIndex < 0 || currentIndex >= total)
+    throw new RangeError(`Invalid Quran window position ${currentIndex} of ${total}`);
+  const size = Math.min(total, RENDER_WINDOW_SIZE);
+  const start = Math.min(Math.max(0, currentIndex - RENDER_WINDOW_BEFORE), total - size);
+  return { start, end: start + size };
+}
+
+export function shouldRefreshAyahWindow(currentIndex: number, range: AyahRenderRange, total: number): boolean {
+  return (
+    currentIndex < range.start ||
+    currentIndex >= range.end ||
+    (range.end < total && currentIndex >= range.end - RENDER_WINDOW_PREFETCH)
+  );
 }
 
 // Pause marks (ۖ … ۜ) and the sajda mark (۩) attach to the word before them.

@@ -12,8 +12,8 @@ test("free recitation of Yā-Sīn 36:1–5 is followed to its last word", async 
   await expect(page.locator("#ayah")).toHaveAttribute("data-ref", "36:5", { timeout: 90_000 });
   await expect(page.locator("#ayah")).toHaveAttribute("data-word", "3", { timeout: 30_000 });
   await expect(page.locator("#surah-name")).toHaveAttribute("data-surah", "36");
-  await expect(page.locator("#quran-text .ayah")).toHaveCount(83);
-  await expect(page.locator("#quran-text .ayah-number")).toHaveCount(83);
+  await expect(page.locator("#quran-text .ayah")).toHaveCount(7);
+  await expect(page.locator("#quran-text .ayah-number")).toHaveCount(7);
   await expect(page.locator('#quran-text .ayah[data-ref="36:4"]')).toBeVisible();
   await expect(page.locator('#quran-text .ayah[data-ref="36:6"]')).toBeVisible();
   await expect(page.locator("#quran-text .verse-reference")).toHaveCount(0);
@@ -21,12 +21,12 @@ test("free recitation of Yā-Sīn 36:1–5 is followed to its last word", async 
     const style = getComputedStyle(text);
     return {
       lines: text.clientHeight / Number.parseFloat(style.lineHeight),
-      scrolls: text.scrollHeight > text.clientHeight,
+      overflow: style.overflowY,
       lineHeight: Number.parseFloat(style.lineHeight) / Number.parseFloat(style.fontSize),
     };
   });
-  expect(passageMetrics.lines).toBeCloseTo(5, 1);
-  expect(passageMetrics.scrolls).toBe(true);
+  expect(passageMetrics.lines).toBeLessThanOrEqual(5.1);
+  expect(passageMetrics.overflow).toBe("hidden");
   expect(passageMetrics.lineHeight).toBeLessThan(2.5);
   await expect(page.locator("#mistakes-title")).toBeInViewport();
   const wordIsVisible = await page.locator("#ayah .ayah-word.now").evaluate((word) => {
