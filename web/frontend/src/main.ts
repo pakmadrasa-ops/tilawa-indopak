@@ -25,6 +25,7 @@ let currentWord: WordRef | null = null;
 let quranOrder: DisplayAyah[] = [];
 let renderedSurah: number | null = null;
 let renderedScript: QuranScript | null = null;
+let highlightedWord: HTMLElement | null = null;
 const confirmedMistakes: CheckerEvent[] = [];
 
 function status(text: string) {
@@ -115,6 +116,8 @@ function renderSurah(surah: number, currentAt?: WordRef) {
   passage.classList.toggle("font-indopak", script === "indopak");
   renderedSurah = surah;
   renderedScript = script;
+  highlightedWord = passage.querySelector<HTMLElement>(".ayah-word.now");
+  if (highlightedWord) keepWordInView(highlightedWord);
 }
 
 function initializeQuran(quran: QuranText) {
@@ -153,8 +156,19 @@ function showWord(at: WordRef) {
   currentAyah.id = "ayah";
   currentAyah.classList.add("current-ayah");
   currentAyah.dataset.word = String(at.word);
-  passage.querySelector(".ayah-word.now")?.classList.remove("now");
-  currentAyah.querySelector(`[data-word-index="${displayIndex(at.surah, at.ayah, at.word)}"]`)?.classList.add("now");
+  highlightedWord?.classList.remove("now");
+  highlightedWord = currentAyah.querySelector<HTMLElement>(
+    `[data-word-index="${displayIndex(at.surah, at.ayah, at.word)}"]`,
+  );
+  highlightedWord?.classList.add("now");
+  if (highlightedWord) keepWordInView(highlightedWord);
+}
+
+function keepWordInView(word: HTMLElement) {
+  const passageBounds = passage.getBoundingClientRect();
+  const wordBounds = word.getBoundingClientRect();
+  if (wordBounds.top < passageBounds.top) passage.scrollTop -= passageBounds.top - wordBounds.top;
+  else if (wordBounds.bottom > passageBounds.bottom) passage.scrollTop += wordBounds.bottom - passageBounds.bottom;
 }
 
 function renderMistakes(quran: QuranText) {

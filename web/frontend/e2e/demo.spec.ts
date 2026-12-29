@@ -17,6 +17,24 @@ test("free recitation of Yā-Sīn 36:1–5 is followed to its last word", async 
   await expect(page.locator('#quran-text .ayah[data-ref="36:4"]')).toBeVisible();
   await expect(page.locator('#quran-text .ayah[data-ref="36:6"]')).toBeVisible();
   await expect(page.locator("#quran-text .verse-reference")).toHaveCount(0);
+  const passageMetrics = await page.locator("#quran-text").evaluate((text) => {
+    const style = getComputedStyle(text);
+    return {
+      lines: text.clientHeight / Number.parseFloat(style.lineHeight),
+      scrolls: text.scrollHeight > text.clientHeight,
+      lineHeight: Number.parseFloat(style.lineHeight) / Number.parseFloat(style.fontSize),
+    };
+  });
+  expect(passageMetrics.lines).toBeCloseTo(5, 1);
+  expect(passageMetrics.scrolls).toBe(true);
+  expect(passageMetrics.lineHeight).toBeLessThan(2.5);
+  await expect(page.locator("#mistakes-title")).toBeInViewport();
+  const wordIsVisible = await page.locator("#ayah .ayah-word.now").evaluate((word) => {
+    const { top, bottom } = word.getBoundingClientRect();
+    const { top: passageTop, bottom: passageBottom } = document.querySelector("#quran-text")!.getBoundingClientRect();
+    return top >= passageTop && bottom <= passageBottom;
+  });
+  expect(wordIsVisible).toBe(true);
   const fontSizes = await page.locator("#ayah").evaluate((current) => {
     const currentSize = Number.parseFloat(getComputedStyle(current).fontSize);
     const other = document.querySelector("#quran-text .ayah:not(.current-ayah)")!;
