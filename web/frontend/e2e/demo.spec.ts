@@ -9,6 +9,9 @@ test("free recitation of Yā-Sīn 36:1–5 is followed to its last word", async 
   await expect(page.locator("#status")).toHaveText("Listening", { timeout: 120_000 });
   await expect(page.locator("#ayah")).toHaveAttribute("data-ref", "36:5", { timeout: 90_000 });
   await expect(page.locator("#ayah")).toHaveAttribute("data-word", "3", { timeout: 30_000 });
+  await expect(page.locator("#previous .verse-reference")).toContainText("36:4");
+  await expect(page.locator("#current .verse-reference")).toContainText("36:5");
+  await expect(page.locator("#next .verse-reference")).toContainText("36:6");
   await expect(page.locator("#mistakes li")).toHaveCount(0);
   await page.click("#toggle");
   await expect(page.locator("#status")).toHaveText("Stopped");
