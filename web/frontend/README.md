@@ -1,6 +1,6 @@
 # Web demo
 
-A small page that follows free recitation with `@tilawa/core/web`: Start, the previous/current/next ayahs, the current word, and confirmed memorization and pronunciation mistakes with the affected word and a short explanation. Pronunciation checks are enabled in the demo. It is the SDK's end-to-end check. The full demo is at [tilawa.dev](https://tilawa.dev).
+A small page that follows free recitation with `@tilawa/core/web`: the current surah flows as continuous Quran text with circled ayah numbers, the current ayah and word are highlighted, and the five latest confirmed mistakes are shown newest first. Pronunciation checks are enabled in the demo. It is the SDK's end-to-end check. The full demo is at [tilawa.dev](https://tilawa.dev).
 
 ```bash
 (cd ../../packages/tilawa-core && npm ci && npm run build)   # the demo uses the built package
