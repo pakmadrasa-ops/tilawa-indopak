@@ -3,7 +3,17 @@ import "./style.css";
 import type { CheckerEvent, EngineEvent, WordRef } from "@tilawa/core";
 import { createTilawa, prepareMicrophone, type Microphone, type Tilawa } from "@tilawa/core/web";
 import { addRecentMistake } from "./lib/recent-mistakes";
-import { alignIndopakWords, ayahKey, displayIndex, indexQuran, type DisplayAyah, type QuranText } from "./lib/quran-words";
+import {
+  alignIndopakWords,
+  ayahKey,
+  ayahRenderRange,
+  displayIndex,
+  indexQuran,
+  shouldRefreshAyahWindow,
+  type AyahRenderRange,
+  type DisplayAyah,
+  type QuranText,
+} from "./lib/quran-words";
 import { mistakeCopy } from "./lib/mistake-copy";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -22,8 +32,10 @@ let quranLoad: Promise<QuranText> | null = null;
 let mic: Microphone | null = null;
 let currentQuran: QuranText | null = null;
 let currentWord: WordRef | null = null;
-let quranOrder: DisplayAyah[] = [];
+let surahs = new Map<number, DisplayAyah[]>();
+let surahAyahIndices = new Map<number, Map<number, number>>();
 let renderedSurah: number | null = null;
+let renderedRange: AyahRenderRange | null = null;
 let renderedScript: QuranScript | null = null;
 let highlightedWord: HTMLElement | null = null;
 const confirmedMistakes: CheckerEvent[] = [];
@@ -101,20 +113,26 @@ function renderAyah(ayah: DisplayAyah, currentAt?: WordRef): HTMLSpanElement {
 }
 
 function renderSurah(surah: number, currentAt?: WordRef) {
-  const verses = quranOrder.filter((ayah) => ayah.surah === surah);
-  const first = verses[0];
-  if (!first) throw new Error(`Missing Quran surah ${surah}`);
+  const verses = surahs.get(surah);
+  const first = verses?.[0];
+  if (!verses || !first) throw new Error(`Missing Quran surah ${surah}`);
+  const currentIndex = currentAt ? surahAyahIndices.get(surah)?.get(currentAt.ayah) : 0;
+  if (currentAt && currentIndex === undefined)
+    throw new Error(`Missing Quran ayah ${ayahKey(surah, currentAt.ayah)}`);
+  const range = ayahRenderRange(verses.length, currentIndex ?? 0);
 
   surahTitle.textContent = first.surahName;
   surahTitle.dataset.surah = String(surah);
   const children: (Node | string)[] = [];
-  verses.forEach((ayah, index) => {
+  verses.slice(range.start, range.end).forEach((ayah, index) => {
     if (index) children.push(" ");
     children.push(renderAyah(ayah, currentAt));
   });
   passage.replaceChildren(...children);
+  passage.scrollTop = 0;
   passage.classList.toggle("font-indopak", script === "indopak");
   renderedSurah = surah;
+  renderedRange = range;
   renderedScript = script;
   highlightedWord = passage.querySelector<HTMLElement>(".ayah-word.now");
   if (highlightedWord) keepWordInView(highlightedWord);
@@ -123,7 +141,16 @@ function renderSurah(surah: number, currentAt?: WordRef) {
 function initializeQuran(quran: QuranText) {
   if (currentQuran === quran) return;
   currentQuran = quran;
-  quranOrder = [...quran.values()];
+  surahs = new Map();
+  surahAyahIndices = new Map();
+  for (const ayah of quran.values()) {
+    let verses = surahs.get(ayah.surah);
+    if (!verses) surahs.set(ayah.surah, (verses = []));
+    let indices = surahAyahIndices.get(ayah.surah);
+    if (!indices) surahAyahIndices.set(ayah.surah, (indices = new Map()));
+    indices.set(ayah.ayah, verses.length);
+    verses.push(ayah);
+  }
   renderSurah(1);
 }
 
@@ -143,7 +170,16 @@ function load() {
 }
 
 function showWord(at: WordRef) {
-  if (at.surah !== renderedSurah || script !== renderedScript) renderSurah(at.surah);
+  const verses = surahs.get(at.surah);
+  const ayahIndex = surahAyahIndices.get(at.surah)?.get(at.ayah);
+  if (!verses || ayahIndex === undefined) throw new Error(`Missing Quran ayah ${ayahKey(at.surah, at.ayah)}`);
+  if (
+    at.surah !== renderedSurah ||
+    script !== renderedScript ||
+    !renderedRange ||
+    shouldRefreshAyahWindow(ayahIndex, renderedRange, verses.length)
+  )
+    renderSurah(at.surah, at);
   const key = ayahKey(at.surah, at.ayah);
   let currentAyah = passage.querySelector<HTMLElement>(".ayah.current-ayah");
   if (currentAyah?.dataset.ref !== key) {

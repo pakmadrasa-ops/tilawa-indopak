@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import {
   alignIndopakWords,
+  ayahRenderRange,
   ayahWindow,
   displayIndex,
   indexQuran,
+  shouldRefreshAyahWindow,
   splitDisplayWords,
   surahList,
   type QuranVerse,
@@ -79,6 +81,21 @@ it("returns the neighboring ayahs across surah boundaries", () => {
   });
   expect(ayahWindow(ordered, index(1, 1)).previous).toBeNull();
   expect(ayahWindow(ordered, index(114, 6)).next).toBeNull();
+});
+
+it("keeps a small ayah window and refreshes it before the reader reaches its end", () => {
+  const initial = ayahRenderRange(286, 0);
+  expect(initial).toEqual({ start: 0, end: 7 });
+  expect(shouldRefreshAyahWindow(4, initial, 286)).toBe(false);
+  expect(shouldRefreshAyahWindow(5, initial, 286)).toBe(true);
+
+  const next = ayahRenderRange(286, 5);
+  expect(next).toEqual({ start: 3, end: 10 });
+  expect(shouldRefreshAyahWindow(9, next, 286)).toBe(true);
+
+  const final = ayahRenderRange(286, 285);
+  expect(final).toEqual({ start: 279, end: 286 });
+  expect(shouldRefreshAyahWindow(285, final, 286)).toBe(false);
 });
 
 it("explains a short madd using the requested wording", () => {
