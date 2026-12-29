@@ -46,15 +46,18 @@ select {
   margin: 1rem 0 2rem;
 }
 #quran-text {
+  max-block-size: 5lh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   direction: rtl;
   text-align: justify;
-  font: 2rem/2.45 "DigitalKhatt V2", serif;
+  font: 2rem/2.1 "DigitalKhatt V2", serif;
 }
 .font-indopak#quran-text {
   font-family: "AlQalamV1", sans-serif;
   font-size: 2.1rem;
-  line-height: 2.65;
+  line-height: 2.35;
 }
 .ayah.current-ayah {
   font-size: 1.04em;
